@@ -2,6 +2,7 @@ import { Op, type Order } from "sequelize";
 import { ApiError } from "../../middleware/error-handlers/ApiError.js";
 import { Company } from "../models/company.model.js";
 import { District } from "../models/district.model.js";
+import { Industry } from "../models/industry.model.js";
 import { Job } from "../models/job.model.js";
 import { JobCategory } from "../models/job-category.model.js";
 import { Skill } from "../models/skill.model.js";
@@ -24,13 +25,22 @@ const SORTS: Record<JobListQuery["sort"], Order> = {
   ],
 };
 
-const companyInclude = {
+// Only verified companies appear publicly
+const verifiedCompany = {
   model: Company,
   as: "company",
-  attributes: ["id", "name", "slug", "logo_path", "verification_status"],
+  attributes: ["id", "name", "slug", "logo_path"],
   required: true,
-  where: { verification_status: "verified" }, // only verified companies appear publicly
+  where: { verification_status: "verified" },
 };
+
+const industryInclude = {
+  model: Industry,
+  as: "industry",
+  attributes: ["id", "name", "slug"],
+};
+
+const companyInclude = { ...verifiedCompany, include: [industryInclude] };
 
 function toJobListItem(job: Job, skills: Skill[] = []) {
   return {
@@ -52,6 +62,11 @@ function toJobListItem(job: Job, skills: Skill[] = []) {
       name: job.company.name,
       slug: job.company.slug,
       logo_path: job.company.logo_path,
+      industry: job.company.industry && {
+        id: job.company.industry.id,
+        name: job.company.industry.name,
+        slug: job.company.industry.slug,
+      },
     },
     category: job.category && { id: job.category.id, name: job.category.name },
     district: job.district && { id: job.district.id, name: job.district.name },
@@ -167,6 +182,24 @@ export class PublicJobService {
     });
     if (!job) throw ApiError.notFound("Job not found");
 
+    const [jobsCount, similar] = await Promise.all([
+      Job.count({ where: { company_id: job.company_id, status: "published" } }),
+      job.category_id
+        ? Job.findAll({
+            where: {
+              status: "published",
+              category_id: job.category_id,
+              id: { [Op.ne]: job.id },
+            },
+            include: [
+              { ...verifiedCompany, attributes: ["id", "name", "slug"] },
+            ],
+            order: [["published_at", "DESC"]],
+            limit: 3,
+          })
+        : Promise.resolve([] as Job[]),
+    ]);
+
     return {
       ...toJobListItem(job, job.skills),
       description: job.description,
@@ -179,7 +212,18 @@ export class PublicJobService {
         logo_path: job.company.logo_path,
         website: job.company.website,
         description: job.company.description,
+        industry: job.company.industry && {
+          id: job.company.industry.id,
+          name: job.company.industry.name,
+          slug: job.company.industry.slug,
+        },
+        jobs_count: jobsCount,
       },
+      similar_roles: similar.map((s) => ({
+        slug: s.slug,
+        title: s.title,
+        company_name: s.company?.name ?? "",
+      })),
     };
   }
 }

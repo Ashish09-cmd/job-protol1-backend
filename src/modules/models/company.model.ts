@@ -4,8 +4,10 @@ import {
   type CreationOptional,
   type InferAttributes,
   type InferCreationAttributes,
+  type NonAttribute,
 } from "sequelize";
 import { sequelize } from "../../config/db.js";
+import type { Industry } from "./industry.model.js";
 
 export class Company extends Model<
   InferAttributes<Company>,
@@ -23,6 +25,8 @@ export class Company extends Model<
   declare verification_status: CreationOptional<
     "pending" | "verified" | "rejected"
   >;
+
+  declare industry?: NonAttribute<Industry>;
 }
 
 Company.init(
