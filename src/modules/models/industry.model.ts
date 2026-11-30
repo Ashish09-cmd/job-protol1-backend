@@ -13,6 +13,7 @@ export class Industry extends Model<
 > {
   declare id: CreationOptional<string>;
   declare name: string;
+  declare slug: string;
 }
 
 Industry.init(
@@ -23,6 +24,7 @@ Industry.init(
       primaryKey: true,
     },
     name: { type: DataTypes.STRING, allowNull: false },
+    slug: { type: DataTypes.STRING, allowNull: false, unique: true },
   },
   { sequelize, tableName: "industries", underscored: true },
 );
